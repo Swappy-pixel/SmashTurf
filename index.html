@@ -117,6 +117,7 @@ dialog{max-height:90vh;overflow-y:auto}
   <h2>Book your court</h2>
   <div id="days"></div>
   <p class="legend"><span>Available</span><span class="sel">Selected</span><span class="busy">Booked or closed</span></p>
+  <p style="font-size:.9rem;margin:6px 0 0">Booking is a request. A slot is confirmed only when the owner replies on WhatsApp, and a confirmed slot shows as Booked.</p>
   <div id="slots" aria-live="polite"></div>
   <div class="bar"><p id="total"></p><button class="btn" id="open" disabled>Book your slot</button></div>
 </div></section>
@@ -124,6 +125,7 @@ dialog{max-height:90vh;overflow-y:auto}
 <dialog id="modal">
   <h2>Send your inquiry</h2>
   <p id="summary"></p>
+  <p style="font-size:.9rem">This is a request, not a confirmed booking. The owner will reply on WhatsApp.</p>
   <label>Name<input id="name" maxlength="40" autocomplete="name"></label>
   <label>WhatsApp number (10 digits)<input id="phone" inputmode="numeric" maxlength="10"></label>
   <p id="msg" role="status"></p>
@@ -160,7 +162,7 @@ const CONFIG = {
   INSTAGRAM: "https://www.instagram.com/acearena.nm?utm_source=qr&hvrq=cTlsZzdzMjI2ZmVs",
   FACEBOOK: "https://facebook.com/yourpage",
   YOUTUBE: "https://youtube.com/@yourpage",
-  PHONE: "+91 918693 087456",
+  PHONE: "+91 8693 087456",
   EMAIL: "smashturf21@gmail.com",
   ADDRESS: "Globe Regency, Plot no 334, Sector 19, Ulwe, Wahal, Maharashtra 410206",
   MAP : "https://maps.app.goo.gl/A13wjVYwqb6NKJ1p7"
@@ -168,20 +170,20 @@ const CONFIG = {
 // Add your photos here, e.g. ["banner1.jpg","banner2.jpg"]. Empty = drawn artwork.
 const BANNERS = [
   "https://i.pinimg.com/1200x/d4/0b/5f/d40b5f9e9805d7c59757b56be2b165d9.jpg",
- "https://i.pinimg.com/1200x/6f/d3/4a/6fd34add3632340209f68578edf97e6c.jpg" , 
- "https://i.pinimg.com/736x/3e/ff/e3/3effe359c3d4cb48d745bb4cd154e934.jpg" , 
- "https://i.pinimg.com/1200x/96/6d/ef/966defd5adfd448024585522eb4b8b0c.jpg",
-"https://i.pinimg.com/736x/e2/19/81/e21981a5c48f0d5ac9016d8bf96bb5e9.jpg",
-"https://i.pinimg.com/736x/3c/a9/d7/3ca9d7aa3ea219cfb93b2d49edd190ce.jpg",
-"https://i.pinimg.com/736x/8e/43/46/8e4346ccc75033b71ef6c263098754ef.jpg"];
+  "https://i.pinimg.com/1200x/6f/d3/4a/6fd34add3632340209f68578edf97e6c.jpg",
+  "https://i.pinimg.com/736x/3e/ff/e3/3effe359c3d4cb48d745bb4cd154e934.jpg",
+  "https://i.pinimg.com/1200x/96/6d/ef/966defd5adfd448024585522eb4b8b0c.jpg",
+  "https://i.pinimg.com/736x/e2/19/81/e21981a5c48f0d5ac9016d8bf96bb5e9.jpg",
+  "https://i.pinimg.com/736x/3c/a9/d7/3ca9d7aa3ea219cfb93b2d49edd190ce.jpg",
+  "https://i.pinimg.com/736x/8e/43/46/8e4346ccc75033b71ef6c263098754ef.jpg"
+];
 const PHOTOS = [
   "https://i.pinimg.com/1200x/91/46/f6/9146f6a280f1cc8fbe7a09f9716d0a39.jpg",
   "https://i.pinimg.com/1200x/78/0e/a0/780ea019d147cea3edfa08f2a04bc326.jpg",
   "https://i.pinimg.com/736x/cb/38/41/cb3841823670996154a6b3ef089ef9f4.jpg",
   "https://i.pinimg.com/1200x/cb/0b/43/cb0b433f0c505c4d29618c8e1cef29f6.jpg",
   "https://i.pinimg.com/1200x/e1/a5/a0/e1a5a08db66b4a0b0c5722dd20f38f3e.jpg",
-  "https://i.pinimg.com/1200x/f5/ce/84/f5ce8432ece5f5fb88f83e050821541c.jpg",
-  
+  "https://i.pinimg.com/1200x/f5/ce/84/f5ce8432ece5f5fb88f83e050821541c.jpg"
 ];
 
 const $ = id => document.getElementById(id);
@@ -251,7 +253,7 @@ const istDate = d => d.toLocaleDateString("en-CA", {timeZone: IST});
 const istHour = () => Number(new Intl.DateTimeFormat("en-GB", {hour: "2-digit", hourCycle: "h23", timeZone: IST}).format(new Date()));
 const h12 = h => `${h % 12 || 12}${h % 24 < 12 ? "am" : "pm"}`;
 const label = h => `${h12(h)}-${h12(h + 1)}`;
-let date = istDate(new Date()), picked = new Set(), taken = [], request = 0;
+let date = istDate(new Date()), picked = new Set(), taken = [], held = [], request = 0;
 $("sub").textContent = `₹${CONFIG.PRICE} per hour. Open ${h12(CONFIG.OPEN)} to ${h12(CONFIG.CLOSE)}, every day.`;
 
 for (let i = 0; i < CONFIG.DAYS; i++) {
@@ -278,13 +280,13 @@ async function load() {
   summary();
   $("slots").textContent = "Checking availability…";
   try {
-    let booked = [7, 18, 19]; // preview sample
+    let res = {booked: [7, 18, 19], held: []}; // preview sample
     if (CONFIG.API_URL) {
-      booked = (await (await fetch(`${CONFIG.API_URL}?date=${date}`)).json()).booked;
-      if (!Array.isArray(booked)) throw new Error();
+      res = await (await fetch(`${CONFIG.API_URL}?date=${date}`)).json();
+      if (!Array.isArray(res.booked)) throw new Error();
     }
     if (mine !== request) return;
-    taken = booked; draw();
+    taken = res.booked; held = res.held || []; draw();
   } catch {
     if (mine === request) $("slots").textContent = "Couldn’t load slots. Check your internet and tap the day again.";
   }
@@ -301,7 +303,7 @@ function draw() {
       const past = date === istDate(new Date()) && h <= istHour(), busy = taken.includes(h);
       if (past || busy) picked.delete(h); else free++;
       const b = document.createElement("button"), on = picked.has(h);
-      b.innerHTML = `<b>${label(h)}</b><small>${busy ? "Booked" : past ? "Closed" : on ? "✓ Selected" : "₹" + CONFIG.PRICE}</small>`;
+      b.innerHTML = `<b>${label(h)}</b><small>${busy ? (held.includes(h) ? "On hold" : "Booked") : past ? "Closed" : on ? "✓ Selected" : "₹" + CONFIG.PRICE}</small>`;
       b.disabled = past || busy;
       b.setAttribute("aria-pressed", on);
       b.onclick = () => {
